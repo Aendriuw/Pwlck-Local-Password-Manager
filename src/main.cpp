@@ -346,6 +346,7 @@ private:
 	std::map<std::string, std::vector<Entry>> accounts_;
 };
 
+enum class SaveRet { Ok, FileErr, DirErr, RenameErr };
 enum class LoadRet { Ok, FileErr, NotJson, WrongJsonFmt, WrongContentFmt };
 
 class VaultFile {
@@ -405,36 +406,40 @@ public:
 
 	/**
 	 * Saves the content of an Entry List inside the
-	 * ~/.local/share/pwlck/vault.json file.
+	 * ~/.local/share/pwlck/vault.json file. The file and directories are
+	 * created if needed.
 	 *
 	 * If the write fails, the content from the file will not be affected.
 	 *
-	 * Returns true if the save succeeded, or false otherwise.
+	 * Returns SaveRet::Ok if the save succeeded, SaveRet::DirErr if the
+	 * directory could not be created or secured, SaveRet::FileErr if the
+	 * temporary file could not be written or secured, or SaveRet::RenameErr if
+	 * it could not replace the vault file.
 	 */
-	bool save(const EntryList &el) {
+	SaveRet save(const EntryList &el) {
 		std::error_code ec;
 
 		fs::create_directories(dir_, ec);
 		if (ec) {
-			return false;
+			return SaveRet::DirErr;
 		}
 
 		fs::permissions(dir_, fs::perms::owner_all, ec);
 		if (ec) {
-			return false;
+			return SaveRet::DirErr;
 		}
 
 		fs::path tmp_vault_file = dir_ / "vault_tmp.json";
 		std::ofstream out(tmp_vault_file.string());
 		if (!out) {
-			return false;
+			return SaveRet::FileErr;
 		}
 
 		fs::permissions(tmp_vault_file,
 		                fs::perms::owner_read | fs::perms::owner_write, ec);
 		if (ec) {
 			fs::remove(tmp_vault_file.string());
-			return false;
+			return SaveRet::FileErr;
 		}
 
 		json j = json::object();
@@ -466,16 +471,16 @@ public:
 
 		if (!out) {
 			fs::remove(tmp_vault_file.string());
-			return false;
+			return SaveRet::FileErr;
 		}
 
 		fs::rename(tmp_vault_file.string(), file_.string(), ec);
 		if (ec) {
 			fs::remove(tmp_vault_file.string());
-			return false;
+			return SaveRet::RenameErr;
 		}
 
-		return true;
+		return SaveRet::Ok;
 	}
 
 private:
