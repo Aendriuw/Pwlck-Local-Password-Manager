@@ -97,8 +97,6 @@ enum class AddRet {
 	InvalidUtfChars
 };
 
-enum class LoadRet { Ok, FileErr, NotJson, WrongJsonFmt, WrongContentFmt };
-
 class EntryList {
 public:
 	struct Entry {
@@ -319,6 +317,10 @@ private:
 		return true;
 	}
 
+	/**
+	 * Returns true if the given password has a valid format, or false
+	 * otherwise.
+	 */
 	static bool check_password_format(const std::string &password) {
 		for (unsigned char c : password) {
 			if (std::iscntrl(c)) {
@@ -329,6 +331,9 @@ private:
 		return true;
 	}
 
+	/**
+	 * Returns true if the given string has valid UTF-8 charceters.
+	 */
 	static bool check_valid_utf8(const std::string &str) {
 		try {
 			json(str).dump();
@@ -341,10 +346,29 @@ private:
 	std::map<std::string, std::vector<Entry>> accounts_;
 };
 
+enum class LoadRet { Ok, FileErr, NotJson, WrongJsonFmt, WrongContentFmt };
+
 class VaultFile {
 public:
 	VaultFile(const fs::path &dir) : file_(dir / "vault.json"), dir_(dir) {}
 
+	/**
+	 * Loads the accounts from a given file inside the given entry list.
+	 * The accounts are added and the accounts already present in the given
+	 * entry list won't be modified, even if an account for the same domain
+	 * with the same username is given in the file.
+	 *
+	 * Returns LoadRet::Ok if the load succeeded.
+	 *
+	 * If the given file is not Json it returns LoadRet::NotJson.
+	 * If the given file does not respect the json format it returns
+	 * LoadRet::WrongJsonFmt.
+	 * If the file could not be opened it returns LoadRet::FileErr.
+	 *
+	 * If the file does not respect the specified Content Format it returns
+	 * LoadRet::WrongContentFmt. Currently there is only one content format
+	 * that has the value INITIAL_JSON_FORMAT.
+	 */
 	LoadRet load(EntryList &el, const std::string &vault_file) {
 		EntryList el_tmp = el;
 
@@ -379,6 +403,14 @@ public:
 		return LoadRet::Ok;
 	}
 
+	/**
+	 * Saves the content of an Entry List inside the
+	 * ~/.local/share/pwlck/vault.json file.
+	 *
+	 * If the write fails, the content from the file will not be affected.
+	 *
+	 * Returns true if the save succeeded, or false otherwise.
+	 */
 	bool save(const EntryList &el) {
 		std::error_code ec;
 
@@ -447,6 +479,9 @@ public:
 	}
 
 private:
+	/**
+	 * Checks if the given json file has a valid format.
+	 */
 	static LoadRet check_json_vault(std::ifstream &in, json &j) {
 		j = json::parse(in, nullptr, false);
 
